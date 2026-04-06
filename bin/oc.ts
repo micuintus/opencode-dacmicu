@@ -6,11 +6,11 @@
 import { Effect, Exit, Cause, Option, Schema } from "effect"
 import { resolve, normalize } from "path"
 
-class ServerError extends Schema.TaggedErrorClass<ServerError>()("ServerError", { message: Schema.String }) {}
-class ValidationError extends Schema.TaggedErrorClass<ValidationError>()("ValidationError", {
+class ServerError extends Schema.TaggedError<ServerError>()("ServerError", { message: Schema.String }) {}
+class ValidationError extends Schema.TaggedError<ValidationError>()("ValidationError", {
   message: Schema.String,
 }) {}
-class ApiError extends Schema.TaggedErrorClass<ApiError>()("ApiError", {
+class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
   message: Schema.String,
   status: Schema.optional(Schema.Number),
 }) {}
@@ -594,7 +594,7 @@ if (import.meta.main)
   Effect.runPromiseExit(program).then((exit) => {
     if (Exit.isSuccess(exit)) return
     // Check typed failures first (from yield* new MyError(...))
-    const failure = Cause.findErrorOption(exit.cause)
+    const failure = Cause.failureOption(exit.cause)
     if (Option.isSome(failure) && isKnown(failure.value)) {
       console.error(failure.value.message)
       process.exit(1)
