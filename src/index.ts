@@ -1,36 +1,58 @@
-import { fileURLToPath } from "url"
-import path from "path"
-import { CRITICAL_RULE, OC_SCRIPTING } from "./prompt"
+import { fileURLToPath } from "url";
+import path from "path";
+import { CRITICAL_RULE, OC_SCRIPTING } from "./prompt";
 
-const binDir = path.resolve(fileURLToPath(import.meta.url), "../../bin")
+const binDir = path.resolve(fileURLToPath(import.meta.url), "../../bin");
 
-export const server = async () => ({
-  // Inject scripting methodology into system prompt
-  "experimental.chat.system.transform": async (_input: any, output: { system: string[] }) => {
-    output.system.push(CRITICAL_RULE)
-    output.system.push(OC_SCRIPTING)
-  },
+export const server = async (input: {
+  startServer: () => Promise<unknown>;
+}) => {
+  // Ensure the HTTP server is listening so OPENCODE_SERVER_URL is set in bash
+  // child processes before any `oc` callbacks are attempted.
+  await input.startServer();
 
-  // Override bash tool description to remove conflict with oc patterns.
-  // Default says "DO NOT use bash for file operations" — but oc tool read/edit
-  // ARE the file tools, called via bash. Soften the guidance.
-  "tool.definition": async (input: { toolID: string }, output: { description: string; parameters: any }) => {
-    if (input.toolID === "bash") {
-      output.description = output.description.replace(
-        "DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.",
-        "For multi-file operations, use oc tool commands from within bash scripts. For single-file operations, use the specialized tools directly.",
-      )
-    }
-  },
+  return {
+    // Inject scripting methodology into system prompt
+    "experimental.chat.system.transform": async (
+      _input: Record<string, unknown>,
+      output: { system: string[] },
+    ) => {
+      output.system.push(CRITICAL_RULE);
+      output.system.push(OC_SCRIPTING);
+    },
 
-  // Put oc binary on PATH
-  "shell.env": async (_input: any, output: { env: Record<string, string> }) => {
-    const existing = output.env.PATH ?? ""
-    output.env.PATH = existing ? `${binDir}${path.delimiter}${existing}` : binDir
-  },
+    // Override bash tool description to remove conflict with oc patterns.
+    // Default says "DO NOT use bash for file operations" — but oc tool read/edit
+    // ARE the file tools, called via bash. Soften the guidance.
+    "tool.definition": async (
+      def: { toolID: string },
+      output: { description: string; parameters: any },
+    ) => {
+      if (def.toolID === "bash") {
+        output.description = output.description.replace(
+          "DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.",
+          "For multi-file operations, use oc tool commands from within bash scripts. For single-file operations, use the specialized tools directly.",
+        );
+      }
+    },
 
-  // Register oc for no-timeout in bash
-  "bash.commands": async (_input: any, output: { noTimeout: string[] }) => {
-    output.noTimeout.push("oc", "./oc")
-  },
-})
+    // Put oc binary on PATH
+    "shell.env": async (
+      _input: Record<string, unknown>,
+      output: { env: Record<string, string> },
+    ) => {
+      const existing = output.env.PATH ?? "";
+      output.env.PATH = existing
+        ? `${binDir}${path.delimiter}${existing}`
+        : binDir;
+    },
+
+    // Register oc for no-timeout in bash
+    "bash.commands": async (
+      _input: Record<string, unknown>,
+      output: { noTimeout: string[] },
+    ) => {
+      output.noTimeout.push("oc", "./oc");
+    },
+  };
+};
