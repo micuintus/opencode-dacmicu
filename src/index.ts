@@ -19,13 +19,21 @@ export default {
     }
 
     return {
-      // Inject scripting methodology into system prompt
+      // Inject scripting methodology into system prompt.
+      // IMPORTANT: Append to system[0] (the main system message) rather than
+      // pushing new elements. The monolithic version bakes DACMICU content
+      // into the first system message via system.ts. Some providers only
+      // forward the first system message, so pushing separate elements
+      // causes content to land in a second message that gets dropped.
       "experimental.chat.system.transform": async (
         _input: Record<string, unknown>,
         output: { system: string[] },
       ) => {
-        output.system.push(CRITICAL_RULE);
-        output.system.push(OC_SCRIPTING);
+        if (output.system.length > 0) {
+          output.system[0] += "\n" + CRITICAL_RULE + "\n" + OC_SCRIPTING;
+        } else {
+          output.system.push(CRITICAL_RULE + "\n" + OC_SCRIPTING);
+        }
       },
 
       // Override bash tool description to remove conflict with oc patterns.
