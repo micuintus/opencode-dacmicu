@@ -8,13 +8,9 @@ export default {
   id: "opencode-dacmicu",
 
   server: async (input: {
-    startServer?: () => Promise<unknown>;
+    startServer?: () => Promise<URL>;
     serverUrl?: URL;
   }) => {
-    if (typeof input.startServer === "function") {
-      await input.startServer();
-    }
-
     return {
       // System messages (role: "system") do not reach the LLM through the
       // opencode cloud provider. Inject via user-side <system-reminder>
@@ -58,9 +54,17 @@ export default {
       },
 
       "shell.env": async (
-        _input: Record<string, unknown>,
+        ctx: { sessionID: string; messageID: string; agent: string },
         output: { env: Record<string, string> },
       ) => {
+        // Session callback context — the oc CLI binary reads these to call back
+        const url = await input.startServer!();
+        output.env.OPENCODE_SERVER_URL = url.toString();
+        output.env.OPENCODE_SESSION_ID = ctx.sessionID;
+        output.env.OPENCODE_MESSAGE_ID = ctx.messageID;
+        output.env.OPENCODE_AGENT = ctx.agent;
+
+        // Prepend plugin bin dir so `oc` is on PATH
         const existing = output.env.PATH ?? "";
         output.env.PATH = existing
           ? `${binDir}${path.delimiter}${existing}`
