@@ -11,20 +11,29 @@ export default {
     startServer?: () => Promise<unknown>;
     serverUrl?: URL;
   }) => {
-    // Ensure the HTTP server is listening so OPENCODE_SERVER_URL is set
-    // in bash child processes before any `oc` callbacks are attempted.
-    // startServer() is from our upstream PR — gracefully skip if absent.
     if (typeof input.startServer === "function") {
       await input.startServer();
     }
 
     return {
-      // Inject scripting methodology into system prompt.
-      // IMPORTANT: Append to system[0] (the main system message) rather than
-      // pushing new elements. The monolithic version bakes DACMICU content
-      // into the first system message via system.ts. Some providers only
-      // forward the first system message, so pushing separate elements
-      // causes content to land in a second message that gets dropped.
+      // System messages (role: "system") do not reach the LLM through the
+      // opencode cloud provider. Inject via user-side <system-reminder>
+      // instead — the same mechanism claudeMd and plan mode use.
+      "experimental.chat.messages.transform": async (
+        _input: {},
+        output: {
+          messages: Array<{ info: { role: string }; parts: Array<any> }>;
+        },
+      ) => {
+        const firstUser = output.messages.find((m) => m.info.role === "user");
+        if (!firstUser) return;
+        firstUser.parts.unshift({
+          type: "text",
+          text: `<system-reminder>\n${CRITICAL_RULE}\n${OC_SCRIPTING}\n</system-reminder>`,
+        });
+      },
+
+      // Keep system transform as fallback for providers where system messages work
       "experimental.chat.system.transform": async (
         _input: Record<string, unknown>,
         output: { system: string[] },
@@ -36,9 +45,6 @@ export default {
         }
       },
 
-      // Override bash tool description to remove conflict with oc patterns.
-      // Default says "DO NOT use bash for file operations" — but oc tool read/edit
-      // ARE the file tools, called via bash. Soften the guidance.
       "tool.definition": async (
         def: { toolID: string },
         output: { description: string; parameters: any },
@@ -51,7 +57,6 @@ export default {
         }
       },
 
-      // Put oc binary on PATH
       "shell.env": async (
         _input: Record<string, unknown>,
         output: { env: Record<string, string> },
@@ -62,7 +67,6 @@ export default {
           : binDir;
       },
 
-      // Register oc for no-timeout in bash (requires our upstream PR)
       "bash.commands": async (
         _input: Record<string, unknown>,
         output: { noTimeout: string[] },
